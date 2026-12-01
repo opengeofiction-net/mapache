@@ -15,4 +15,4 @@ see whether it fits the project before you put work into it.
 
 ## Building from source
 
-See [building.md](building.md)
+See [building.md](docs/building.md)

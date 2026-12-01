@@ -471,8 +471,18 @@ pub fn builtin() -> Vec<Arc<Source>> {
             "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
             "photo",
         )),
+        // OpenGeofiction's own maps of its fictional world (nothing of
+        // Earth's there, nor of it on Earth's maps). Its tile servers
+        // limit each address to a few thousand tiles in ten minutes:
+        // plenty to map with, not to sweep the world.
+        Arc::new(Source::simple("ogf-carto", "OpenGeofiction Carto", "https://tile.opengeofiction.net/ogf-carto/{z}/{x}/{y}.png", 19, OGF_ATTRIBUTION, "osmbasedmap")),
+        Arc::new(Source::simple("ogf-topo", "OpenGeofiction Topo", "https://tile.opengeofiction.net/ttopo/{z}/{x}/{y}.png", 19, OGF_ATTRIBUTION, "osmbasedmap")),
+        Arc::new(Source::simple("ogf-cyclogf", "OpenGeofiction CyclOGF", "https://tiles06.opengeofiction.net/cyclogf/{z}/{x}/{y}.png", 19, OGF_ATTRIBUTION, "osmbasedmap")),
     ]
 }
+
+/// What OpenGeofiction's tiles credit.
+const OGF_ATTRIBUTION: &str = "© OpenGeofiction contributors";
 
 pub const CATALOG_URL: &str = "https://osmlab.github.io/editor-layer-index/imagery.geojson";
 

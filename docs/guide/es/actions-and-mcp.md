@@ -58,7 +58,7 @@ necesita una acción además de los datos abiertos.
 | Capa nueva | `file.new` | [`name`] |  |
 | Guardar | `file.save` | [`path`] | archivos |
 | Descargar área de OSM | `osm.download` | `bbox` [`new_layer`] [`server`] [`whole_relations`] [`relations_via`] | red |
-| Descargar con una consulta | `osm.download_query` | `query` `bbox` [`new_layer`] | red |
+| Descargar con una consulta | `osm.download_query` | `query` `bbox` [`new_layer`] [`server`] | red |
 | Descargar datos de OSM dentro de un polígono | `osm.download_polygon` | [`polygon`] [`new_layer`] [`name`] [`server`] | red |
 | Descargar datos de OSM a lo largo de una línea | `osm.download_along` | [`line`] [`width`] [`new_layer`] [`server`] | red |
 | Exportar cambios (osmChange) | `file.export_changes` | `path` | archivos |

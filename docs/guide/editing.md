@@ -56,8 +56,8 @@ with the layer hidden, a drag always moves the map.
 ## Working on an area
 
 - **Download Area… (D; on macOS ⇧⌘D in the menu):** drag a rectangle, Enter
-  downloads. The bar chooses the server (the development server by default, or
-  OpenStreetMap) and **Whole relations**. Downloads merge into the active layer
+  downloads. The bar chooses the server (the development server by default,
+  OpenStreetMap or OpenGeofiction) and **Whole relations**. Downloads merge into the active layer
   without overwriting your edits; the map is hatched outside them.
 - **Download with a query** (File menu, Layers → Add): only what matches, such
   as `highway=bus_stop` or `building -addr:housenumber`, selected once it

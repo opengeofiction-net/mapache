@@ -50,7 +50,7 @@ const USAGE: &str = "usage:
 osm.upload uses the default account of the server set in the app's
 settings.json (the development server by default), or the one its
 \"account\" param names; or MAPACHE_OSM_TOKEN with MAPACHE_OSM_SERVER
-(\"live\" for openstreetmap.org).";
+(\"live\" for openstreetmap.org, \"ogf\" for OpenGeofiction).";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -306,7 +306,7 @@ fn ready_editor() -> Editor {
     let mut ed = editor();
     mapache_editor::config::load_rule_files();
     if let Ok(token) = std::env::var("MAPACHE_OSM_TOKEN") {
-        // "live", "dev" or a server's web address.
+        // "live", "dev", "ogf" or a server's web address.
         let server = std::env::var("MAPACHE_OSM_SERVER").ok().and_then(|k| mapache_io::osm_auth::Server::from_key(&k)).unwrap_or_else(mapache_io::osm_auth::Server::dev).web;
         // Who the token is, so owner checks (an open changeset to upload
         // into) know.
@@ -315,7 +315,8 @@ fn ready_editor() -> Editor {
             eprintln!("MAPACHE_OSM_TOKEN: {e}");
             mapache_editor::Account { server: server.web.clone(), uid: 0, user: String::new(), token, permissions: Vec::new(), default: false }
         });
-        // The token's server is where uploads go.
+        // The token's server is where uploads go, and its places are searched.
+        mapache_io::geocode::set_endpoint(server.nominatim());
         ed.server = server;
         ed.accounts = vec![account];
     } else {

@@ -9,8 +9,9 @@
 # The repository variable MAPACHE_CONTACT (Settings → Secrets and
 # variables → Actions → Variables), when set, goes into the User-Agent of
 # the builds (see docs/building.md, "Contact in the User-Agent"); unset, they have
-# none. The repository variables MAPACHE_OSM_CLIENT_ID_LIVE and
-# MAPACHE_OSM_CLIENT_ID_DEV are the OAuth 2 client ids built in (see
+# none. The repository variables MAPACHE_OSM_CLIENT_ID_LIVE,
+# MAPACHE_OSM_CLIENT_ID_DEV and MAPACHE_OSM_CLIENT_ID_OGF (OpenGeofiction)
+# are the OAuth 2 client ids built in (see
 # docs/building.md, "OAuth client ids"); unset, the builds can't sign in there.
 name: Build
 
@@ -32,6 +33,7 @@ env:
   MAPACHE_CONTACT: ${{ vars.MAPACHE_CONTACT }}
   MAPACHE_OSM_CLIENT_ID_LIVE: ${{ vars.MAPACHE_OSM_CLIENT_ID_LIVE }}
   MAPACHE_OSM_CLIENT_ID_DEV: ${{ vars.MAPACHE_OSM_CLIENT_ID_DEV }}
+  MAPACHE_OSM_CLIENT_ID_OGF: ${{ vars.MAPACHE_OSM_CLIENT_ID_OGF }}
 
 jobs:
   # The platforms asked for, as the build job's matrix.

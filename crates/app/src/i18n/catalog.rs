@@ -305,7 +305,7 @@ fn listed_names(c: &mut Collector) {
             c.text(&a.category);
         }
     }
-    for s in [mapache_io::osm_auth::Server::dev().name, mapache_io::osm_auth::Server::live().name] {
+    for s in mapache_io::osm_auth::Server::known().map(|s| s.name) {
         c.text(&s);
     }
     // Titles and fix labels of the validator's built-in checks.

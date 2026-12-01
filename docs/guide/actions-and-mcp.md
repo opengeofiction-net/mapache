@@ -54,7 +54,7 @@ besides the open data.
 | New layer | `file.new` | [`name`] |  |
 | Save | `file.save` | [`path`] | files |
 | Download area from OSM | `osm.download` | `bbox` [`new_layer`] [`server`] [`whole_relations`] [`relations_via`] | network |
-| Download with a query | `osm.download_query` | `query` `bbox` [`new_layer`] | network |
+| Download with a query | `osm.download_query` | `query` `bbox` [`new_layer`] [`server`] | network |
 | Download OSM data inside a polygon | `osm.download_polygon` | [`polygon`] [`new_layer`] [`name`] [`server`] | network |
 | Download OSM data along a line | `osm.download_along` | [`line`] [`width`] [`new_layer`] [`server`] | network |
 | Export changes (osmChange) | `file.export_changes` | `path` | files |

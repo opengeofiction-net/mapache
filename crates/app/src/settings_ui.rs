@@ -40,9 +40,10 @@ pub struct SettingsWindow {
     /// Instances being tried (endpoint, and its answer once in: how long
     /// it took and when its data is from, or why not).
     overpass_probes: Vec<(String, crate::loader::Pending<mapache_io::overpass::Probe>, Option<mapache_io::overpass::Probe>)>,
-    /// A choice that moves to openstreetmap.org, waiting for confirmation:
-    /// the account picked there (None: none, downloads only).
-    confirm_live: Option<Option<String>>,
+    /// A choice that moves to a real map (openstreetmap.org,
+    /// OpenGeofiction), waiting for confirmation: the server's key and the
+    /// account picked there (None: none, downloads only).
+    confirm_real: Option<(String, Option<String>)>,
     /// A rule of the user's being made or edited (its position when edited).
     rule_form: Option<(Option<usize>, MyRule)>,
     /// What trying the rule on the data gave: count and ids, or why not.
@@ -82,9 +83,9 @@ pub enum Out {
     SetAccent(Option<Color32>),
     /// Links' color (None: the theme's).
     SetLink(Option<Color32>),
-    /// The server downloads come from and uploads go to (live:
-    /// openstreetmap.org).
-    SetServer(bool),
+    /// The server downloads come from and uploads go to, by its key
+    /// ("dev", "live": openstreetmap.org, "ogf": OpenGeofiction).
+    SetServer(String),
     /// Answer "Edit in JOSM" links (remote control) or not.
     SetRemote(bool),
     /// Interface language ("en", "es").
@@ -119,12 +120,12 @@ pub enum Out {
     SetStyleOptions(String, std::collections::BTreeMap<String, bool>),
     /// The user's point icon rules changed.
     SetIconRules(Vec<mapache_editor::config::IconRule>),
-    /// Sign in to a server (live: openstreetmap.org): an account more.
-    SignIn(bool),
-    /// Sign out of an account (its display name) on a server.
-    SignOut(bool, String),
-    /// Make an account (its display name) its server's default.
-    MakeDefault(bool, String),
+    /// Sign in to a server (its key): an account more.
+    SignIn(String),
+    /// Sign out of an account (its display name) on a server (its key).
+    SignOut(String, String),
+    /// Make an account (its display name) its server's (its key) default.
+    MakeDefault(String, String),
     SetMapillaryToken(String),
     /// Imagery to show when the app opens (a built-in source id), or none.
     SetStartImagery(Option<String>),
@@ -142,7 +143,11 @@ pub enum Out {
 
 /// A server's account, as Settings → Account shows it.
 pub struct ServerAccount {
-    pub live: bool,
+    /// The server's key: "dev", "live" or "ogf".
+    pub key: String,
+    /// A map people use (openstreetmap.org, OpenGeofiction): moving to it
+    /// asks first.
+    pub real: bool,
     /// The server's site, for the user's profile link.
     pub web: String,
     /// Who is signed in there, in the order added.
@@ -170,7 +175,8 @@ pub struct State<'a> {
     /// Colors chosen in the settings (None: the defaults).
     pub accent: Option<Color32>,
     pub link: Option<Color32>,
-    /// The account on each server: development, then openstreetmap.org.
+    /// The account on each server: development, openstreetmap.org,
+    /// OpenGeofiction.
     pub accounts: Vec<ServerAccount>,
     pub mapillary_token: &'a str,
     /// Whose default shortcuts ("josm", else Mapache's).
@@ -190,9 +196,9 @@ pub struct State<'a> {
     pub start_window: bool,
     /// The user's imagery keys by provider.
     pub imagery_keys: &'a std::collections::BTreeMap<String, String>,
-    /// Downloads and uploads use openstreetmap.org (else the development
-    /// server).
-    pub upload_live: bool,
+    /// The key of the server downloads and uploads use ("dev", "live",
+    /// "ogf").
+    pub server_key: String,
     /// Remote control: wanted, and why it isn't listening (port taken).
     pub remote_on: bool,
     pub remote_error: Option<&'a str>,
@@ -809,33 +815,39 @@ impl SettingsWindow {
 
     fn account(&mut self, ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
         // The account in use picks the server too: one choice among every
-        // account of both servers. Moving to the real map asks first.
-        if let Some(pick) = self.confirm_live.clone() {
-            let answer = crate::theme::confirm(ui.ctx(), "live_uploads", tr("Upload to the real OpenStreetMap?"), tr("Upload to OpenStreetMap"), false, |ui| {
-                ui.label(tr("Your uploads will change openstreetmap.org, the map everyone uses, under your account."));
+        // account of every server. Moving to a real map asks first.
+        if let Some((key, pick)) = self.confirm_real.clone() {
+            let ogf = key == "ogf";
+            let (title, yes, body) = if ogf {
+                (tr("Upload to OpenGeofiction?"), tr("Upload to OpenGeofiction"), tr("Your uploads will change opengeofiction.net, the shared fictional world, under your account. Its data is its own: never copy OpenStreetMap's into it."))
+            } else {
+                (tr("Upload to the real OpenStreetMap?"), tr("Upload to OpenStreetMap"), tr("Your uploads will change openstreetmap.org, the map everyone uses, under your account."))
+            };
+            let answer = crate::theme::confirm(ui.ctx(), &format!("{key}_uploads"), title, yes, false, |ui| {
+                ui.label(body);
             });
             match answer {
                 Some(true) => {
-                    out.push(Out::SetServer(true));
+                    out.push(Out::SetServer(key.clone()));
                     if let Some(u) = pick {
-                        out.push(Out::MakeDefault(true, u));
+                        out.push(Out::MakeDefault(key, u));
                     }
-                    self.confirm_live = None;
+                    self.confirm_real = None;
                 }
-                Some(false) => self.confirm_live = None,
+                Some(false) => self.confirm_real = None,
                 None => {}
             }
         }
-        let mut choose = |live: bool, user: Option<String>, out: &mut Vec<Out>| {
-            if live && !st.upload_live {
-                self.confirm_live = Some(user);
+        let mut choose = |a: &ServerAccount, user: Option<String>, out: &mut Vec<Out>| {
+            if a.real && a.key != st.server_key {
+                self.confirm_real = Some((a.key.clone(), user));
                 return;
             }
-            if live != st.upload_live {
-                out.push(Out::SetServer(live));
+            if a.key != st.server_key {
+                out.push(Out::SetServer(a.key.clone()));
             }
             if let Some(u) = user {
-                out.push(Out::MakeDefault(live, u));
+                out.push(Out::MakeDefault(a.key.clone(), u));
             }
         };
 
@@ -849,15 +861,19 @@ impl SettingsWindow {
             crate::theme::block_frame(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    let (icon, name) = if a.live { ("globe", tr("OpenStreetMap Server")) } else { ("flask-conical", tr("Development Server")) };
+                    let (icon, name) = match a.key.as_str() {
+                        "live" => ("globe", tr("OpenStreetMap Server")),
+                        "ogf" => ("map", tr("OpenGeofiction Server")),
+                        _ => ("flask-conical", tr("Development Server")),
+                    };
                     ui.label(crate::theme::strong(icons::with(icon, name), crate::theme::size::SECTION));
-                    if a.live == st.upload_live {
+                    if a.key == st.server_key {
                         // TRANSLATORS: the server Mapache downloads from and uploads to.
                         ui.label(RichText::new(tr("in use")).weak());
                     }
                 });
                 ui.add_space(crate::theme::space::M);
-                let in_use = a.live == st.upload_live;
+                let in_use = a.key == st.server_key;
                 let line = || egui::Separator::default().spacing(0.0).horizontal();
                 let row_h = crate::theme::ROW + crate::theme::space::M * 2.0;
                 if a.users.is_empty() {
@@ -868,7 +884,7 @@ impl SettingsWindow {
                     ui.allocate_ui_with_layout(egui::vec2(w, row_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_size(egui::vec2(w, row_h));
                         if ui.radio(in_use, RichText::new(tr("Not signed in")).weak()).clicked() && !in_use {
-                            choose(a.live, None, out);
+                            choose(a, None, out);
                         }
                     });
                     ui.add(line());
@@ -886,7 +902,7 @@ impl SettingsWindow {
                     ui.allocate_ui_with_layout(egui::vec2(w, row_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_size(egui::vec2(w, row_h));
                         if ui.radio(active, "").on_hover_text(tr("Use this account (and its server)")).clicked() && !active {
-                            choose(a.live, Some(u.clone()), out);
+                            choose(a, Some(u.clone()), out);
                         }
                         crate::theme::user_link(ui, &a.web, u);
                         if active {
@@ -895,7 +911,7 @@ impl SettingsWindow {
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.small_button(tr("Sign out")).on_hover_text(trf("Sign out of {user}", &[("user", u)])).clicked() {
-                                out.push(Out::SignOut(a.live, u.clone()));
+                                out.push(Out::SignOut(a.key.clone(), u.clone()));
                             }
                         });
                     });
@@ -910,7 +926,7 @@ impl SettingsWindow {
                     return;
                 }
                 if ui.button(icons::with("log-in", label)).on_hover_text(tr("Opens the server's sign-in page in your browser")).clicked() {
-                    out.push(Out::SignIn(a.live));
+                    out.push(Out::SignIn(a.key.clone()));
                 }
             });
         }
@@ -919,14 +935,22 @@ impl SettingsWindow {
 
     /// Which Overpass instance openstreetmap.org's data comes from for
     /// queries, large areas, polygons and lines: a public one, or another
-    /// address (one's own).
+    /// address (one's own). On OpenGeofiction, its own instance: there is
+    /// no other with its data, so nothing to choose.
     fn overpass(&mut self, ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
         use crate::theme::space;
+        crate::theme::group_gap(ui);
+        if st.server_key == "ogf" {
+            let ogf = mapache_io::overpass::OGF;
+            crate::theme::group_title(ui, "Overpass", Some(tr("Where queries, large areas, polygons and lines come from on OpenGeofiction: its own instance, the only one with its data. The public instances listed for openstreetmap.org have OpenStreetMap's data, so they are never used here.")));
+            ui.label(icons::with("map", "overpass.opengeofiction.net")).on_hover_text(ogf);
+            self.overpass_probes(ui, ogf, out);
+            return;
+        }
         let public = mapache_io::overpass::PUBLIC;
         let current = mapache_io::overpass::endpoint();
         let picked = public.iter().position(|(_, e)| *e == current);
-        crate::theme::group_gap(ui);
-        crate::theme::group_title(ui, "Overpass", Some(tr("Where queries, large areas, polygons and lines come from on openstreetmap.org. The public instances are run by volunteers and are often busy: if one is slow, pick another.")));
+        crate::theme::group_title(ui, "Overpass", Some(tr("Where queries, large areas, polygons and lines come from on openstreetmap.org. The public instances are run by volunteers and are often busy: if one is slow, pick another. OpenGeofiction always uses its own.")));
         let other = picked.is_none() || self.overpass_other;
         let shown = match picked {
             Some(i) if !self.overpass_other => public[i].0.to_string(),
@@ -975,9 +999,16 @@ impl SettingsWindow {
 
     /// Try every instance (the public ones and the chosen one): how long
     /// each takes and how fresh its data is, with Use next to each.
+    /// On OpenGeofiction (`current` is its instance) only that one is
+    /// tried, and there is nothing to switch to.
     fn overpass_probes(&mut self, ui: &mut egui::Ui, current: &str, out: &mut Vec<Out>) {
         use crate::theme::space;
         let public = mapache_io::overpass::PUBLIC;
+        let ogf = current == mapache_io::overpass::OGF;
+        // Answers from the other map's instances (the server changed since).
+        if self.overpass_probes.iter().any(|(e, _, _)| (e == mapache_io::overpass::OGF) != ogf) {
+            self.overpass_probes.clear();
+        }
         for (_, pending, answer) in &mut self.overpass_probes {
             if answer.is_none()
                 && let Some(a) = pending.take()
@@ -987,8 +1018,13 @@ impl SettingsWindow {
         }
         let busy = self.overpass_probes.iter().any(|(_, _, a)| a.is_none());
         ui.add_space(space::M);
-        if ui.add_enabled(!busy, egui::Button::new(icons::with("gauge", tr("Test the instances")))).on_hover_text(tr("Asks each one a tiny query: how long it takes, and how recent its data is")).clicked() {
-            let mut endpoints: Vec<String> = public.iter().map(|(_, e)| e.to_string()).collect();
+        let test = if ogf {
+            ui.add_enabled(!busy, egui::Button::new(icons::with("gauge", tr("Test the instance")))).on_hover_text(tr("Asks it a tiny query: how long it takes, and how recent its data is"))
+        } else {
+            ui.add_enabled(!busy, egui::Button::new(icons::with("gauge", tr("Test the instances")))).on_hover_text(tr("Asks each one a tiny query: how long it takes, and how recent its data is"))
+        };
+        if test.clicked() {
+            let mut endpoints: Vec<String> = if ogf { Vec::new() } else { public.iter().map(|(_, e)| e.to_string()).collect() };
             if !endpoints.iter().any(|e| e == current) {
                 endpoints.push(current.to_string());
             }
@@ -1010,7 +1046,7 @@ impl SettingsWindow {
         let now = mapache_core::timestamp::now();
         egui::Grid::new("overpass_probes").num_columns(3).spacing([space::L, space::S]).show(ui, |ui| {
             for (endpoint, _, answer) in &self.overpass_probes {
-                let name = public.iter().find(|(_, e)| e == endpoint).map_or(endpoint.as_str(), |(n, _)| n);
+                let name = if ogf { "overpass.opengeofiction.net" } else { public.iter().find(|(_, e)| e == endpoint).map_or(endpoint.as_str(), |(n, _)| n) };
                 ui.label(name).on_hover_text(endpoint);
                 match answer {
                     None => {

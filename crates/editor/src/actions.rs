@@ -271,10 +271,10 @@ fn core_specs() -> Vec<ActionSpec> {
         spec("session.reset", "New session", "File", "Start again from nothing: closes every data and reference layer and clears filters, issues and the clipboard. Refuses while a layer has unsaved edits unless \"force\" is true", None, &[("force", "true: discard unsaved edits", false)], true),
         spec("file.new", "New layer", "File", "Create an empty layer to draw on", Some("Cmd+N"), &[("name", "layer name", false)], true),
         spec("file.save", "Save", "File", "Save the active layer as .osm (JOSM compatible)", Some("Cmd+S"), &[("path", "path; defaults to the layer's own", false)], true),
-        spec("osm.download", "Download area from OSM", "File", "Downloads an area from the configured server and merges it into the active layer (its API for small areas; on openstreetmap.org, Overpass for large ones)", None, &[("bbox", "[min_lat, min_lon, max_lat, max_lon]", true), ("new_layer", "download into a new layer instead", false), ("server", "\"live\" (openstreetmap.org) or \"dev\"; default: the configured one", false), ("whole_relations", "true: also fetch the missing members of its relations (not boundaries)", false), ("relations_via", "\"api\" (default; batches of 200) or \"overpass\" (one query, openstreetmap.org only; the API if it fails)", false)], true),
-        spec("osm.download_query", "Download with a query", "File", "Download the objects matching a query (search syntax like building -addr:housenumber, or Overpass QL with {{bbox}}) in an area, from openstreetmap.org through Overpass, and select them", None, &[("query", "search syntax or Overpass QL", true), ("bbox", "[min_lat, min_lon, max_lat, max_lon]", true), ("new_layer", "download into a new layer instead", false)], true),
-        spec("osm.download_polygon", "Download OSM data inside a polygon", "File", "Downloads everything inside a polygon (via Overpass on openstreetmap.org; the polygon's bounding box from the API on the development server) and merges it into the active layer", None, &[("polygon", "[[lat, lon], ...] ring; default: the selected reference feature", false), ("new_layer", "download into a new layer instead", false), ("name", "the new layer's name", false), ("server", "\"live\" or \"dev\"; default: the configured one", false)], true),
-        spec("osm.download_along", "Download OSM data along a line", "File", "Downloads everything within a distance of a line (default: the selected reference feature, e.g. a GPS trace): via Overpass on openstreetmap.org, in small boxes from the API on the development server", None, &[("line", "[[lat, lon], ...]; default: the selected reference feature", false), ("width", "metres on each side; default 100", false), ("new_layer", "download into a new layer instead", false), ("server", "\"live\" or \"dev\"; default: the configured one", false)], true),
+        spec("osm.download", "Download area from OSM", "File", "Downloads an area from the configured server and merges it into the active layer (its API for small areas; on openstreetmap.org and OpenGeofiction, Overpass for large ones)", None, &[("bbox", "[min_lat, min_lon, max_lat, max_lon]", true), ("new_layer", "download into a new layer instead", false), ("server", "\"live\" (openstreetmap.org), \"dev\" or \"ogf\" (OpenGeofiction); default: the configured one", false), ("whole_relations", "true: also fetch the missing members of its relations (not boundaries)", false), ("relations_via", "\"api\" (default; batches of 200) or \"overpass\" (one query, openstreetmap.org and OpenGeofiction only; the API if it fails)", false)], true),
+        spec("osm.download_query", "Download with a query", "File", "Download the objects matching a query (search syntax like building -addr:housenumber, or Overpass QL with {{bbox}}) in an area, through the Overpass of openstreetmap.org or OpenGeofiction, and select them", None, &[("query", "search syntax or Overpass QL", true), ("bbox", "[min_lat, min_lon, max_lat, max_lon]", true), ("new_layer", "download into a new layer instead", false), ("server", "\"live\" or \"ogf\"; default: the configured one if it has Overpass, else \"live\"", false)], true),
+        spec("osm.download_polygon", "Download OSM data inside a polygon", "File", "Downloads everything inside a polygon (via Overpass on openstreetmap.org and OpenGeofiction; the polygon's bounding box from the API on the development server) and merges it into the active layer", None, &[("polygon", "[[lat, lon], ...] ring; default: the selected reference feature", false), ("new_layer", "download into a new layer instead", false), ("name", "the new layer's name", false), ("server", "\"live\", \"dev\" or \"ogf\"; default: the configured one", false)], true),
+        spec("osm.download_along", "Download OSM data along a line", "File", "Downloads everything within a distance of a line (default: the selected reference feature, e.g. a GPS trace): via Overpass on openstreetmap.org and OpenGeofiction, in small boxes from the API on the development server", None, &[("line", "[[lat, lon], ...]; default: the selected reference feature", false), ("width", "metres on each side; default 100", false), ("new_layer", "download into a new layer instead", false), ("server", "\"live\", \"dev\" or \"ogf\"; default: the configured one", false)], true),
         spec("reference.open", "Open reference layer", "Layers", "Opens a GeoJSON, KML, KMZ, Shapefile, GPX or OSM file as a read-only reference layer", None, &[("path", "file path", true), ("name", "the layer's name (default: the file's)", false), ("task_url", "a Tasking Manager task boundary's URL, when it is one", false), ("site", "that Tasking Manager's site", false)], true),
         spec("reference.close", "Close reference layer", "Layers", "Closes a reference layer", None, &[("index", "position of the reference layer", true)], true),
         spec("reference.select", "Select reference feature", "Layers", "Selects a feature of a reference layer (e.g. a polygon to download)", None, &[("layer", "reference layer index", true), ("feature", "feature index", true)], true),
@@ -3313,7 +3313,7 @@ mod tests {
 }
 
 impl Editor {
-    /// The "server" param of a download: "live", "dev", the web address of
+    /// The "server" param of a download: "live", "dev", "ogf", the web address of
     /// the account's server (one of the user's own), or the configured
     /// one. Other addresses are refused: an action reaches only the
     /// servers the user set up.
@@ -3321,9 +3321,15 @@ impl Editor {
         use mapache_io::osm_auth::Server;
         let Some(k) = p.get("server").and_then(Value::as_str) else { return Ok(self.download_server.clone()) };
         match Server::from_key(k) {
-            Some(s) if matches!(k, "live" | "dev") || self.accounts.iter().any(|a| a.server == s.web) || self.download_server.web == s.web => Ok(s),
-            _ => Err(format!("unknown server {k:?}: use \"live\", \"dev\" or your account's server")),
+            Some(s) if matches!(k, "live" | "dev" | "ogf") || self.accounts.iter().any(|a| a.server == s.web) || self.download_server.web == s.web => Ok(s),
+            _ => Err(format!("unknown server {k:?}: use \"live\", \"dev\", \"ogf\" or your account's server")),
         }
+    }
+
+    /// Where queries go (Overpass): the server downloads come from when it
+    /// has one (openstreetmap.org, OpenGeofiction), else openstreetmap.org.
+    pub fn query_server(&self) -> mapache_io::osm_auth::Server {
+        Some(self.download_server.clone()).filter(|s| s.overpass().is_some()).unwrap_or_else(mapache_io::osm_auth::Server::live)
     }
 
     /// Where the active layer's objects come from, else where downloads do.

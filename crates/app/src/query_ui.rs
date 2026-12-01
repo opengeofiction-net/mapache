@@ -69,7 +69,8 @@ impl QueryWindow {
 
     /// `area`: where the query looks, and whether it is the drawn download
     /// rectangle (else the visible map).
-    pub fn ui(&mut self, ctx: &egui::Context, area: BBox, from_rectangle: bool) -> Option<Run> {
+    /// `server`: the one queries go to (`Editor::query_server`).
+    pub fn ui(&mut self, ctx: &egui::Context, area: BBox, from_rectangle: bool, server: &mapache_io::osm_auth::Server) -> Option<Run> {
         if !self.open {
             return None;
         }
@@ -114,7 +115,12 @@ impl QueryWindow {
                         self.text = ex.to_string();
                     }
                 }
-                crate::theme::info(ui, tr("Search syntax (key, key=value, -key, key~text, type:way, a | b) or Overpass QL: {{bbox}} is the area, and overpass-turbo's {{center}} and {{geocodeArea:…}} work too. Only matching objects come (with what they need), from openstreetmap.org."));
+                let info = if server.is_ogf() {
+                    tr("Search syntax (key, key=value, -key, key~text, type:way, a | b) or Overpass QL: {{bbox}} is the area, and overpass-turbo's {{center}} and {{geocodeArea:…}} work too. Only matching objects come (with what they need), from OpenGeofiction.")
+                } else {
+                    tr("Search syntax (key, key=value, -key, key~text, type:way, a | b) or Overpass QL: {{bbox}} is the area, and overpass-turbo's {{center}} and {{geocodeArea:…}} work too. Only matching objects come (with what they need), from openstreetmap.org.")
+                };
+                crate::theme::info(ui, info);
             });
             let text_ql = mapache_io::overpass::ql_text(&self.text);
             ui.add_space(space::S);
@@ -163,7 +169,7 @@ impl QueryWindow {
                         && ui.add_enabled(!busy, egui::Button::new(icons::with("sigma", tr("Count")))).on_hover_text(tr("How many objects it would bring, without downloading them")).clicked()
                     {
                         let (q2, ctx) = (q.clone(), ui.ctx().clone());
-                        let endpoint = mapache_io::osm_auth::Server::live().overpass().unwrap_or_default();
+                        let endpoint = server.overpass().unwrap_or_default();
                         self.counting = Some((q.clone(), Pending::spawn(&ctx, move || mapache_io::overpass::count(&endpoint, &q2, &mapache_io::Progress::new(0)))));
                     }
                 });

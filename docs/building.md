@@ -49,14 +49,17 @@ when started by hand.
 ## OAuth client ids
 
 Signing in needs the OAuth 2 client id of an app registration on each
-server. The build takes them from `MAPACHE_OSM_CLIENT_ID_LIVE` and
-`MAPACHE_OSM_CLIENT_ID_DEV`; a build without them can't sign in. Set them
-in the environment or in an untracked `.cargo/config.toml`:
+server. The build takes them from `MAPACHE_OSM_CLIENT_ID_LIVE`,
+`MAPACHE_OSM_CLIENT_ID_DEV` and `MAPACHE_OSM_CLIENT_ID_OGF`
+(OpenGeofiction, at https://opengeofiction.net); a build without one can't
+sign in to that server. Set them in the environment or in an untracked
+`.cargo/config.toml`:
 
 ```toml
 [env]
 MAPACHE_OSM_CLIENT_ID_LIVE = "…"
 MAPACHE_OSM_CLIENT_ID_DEV = "…"
+MAPACHE_OSM_CLIENT_ID_OGF = "…"
 ```
 
 To register your own: on each server, My Settings → OAuth 2 applications →

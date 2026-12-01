@@ -34,9 +34,10 @@ const MAX_CONNECTIONS: usize = 8;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     /// Download the area (unless `zoom_only`), frame it, select objects.
-    LoadAndZoom { bbox: BBox, select: Vec<OsmId>, zoom_only: bool, new_layer: bool, add_tags: Vec<(String, String)>, changeset: ChangesetHints },
-    /// Download these objects and select them.
-    LoadObject { ids: Vec<OsmId>, new_layer: bool, add_tags: Vec<(String, String)>, changeset: ChangesetHints },
+    /// `server`: the key of the server the data comes from ([`server_for`]).
+    LoadAndZoom { bbox: BBox, select: Vec<OsmId>, zoom_only: bool, new_layer: bool, add_tags: Vec<(String, String)>, changeset: ChangesetHints, server: String },
+    /// Download these objects and select them (from `server`, as above).
+    LoadObject { ids: Vec<OsmId>, new_layer: bool, add_tags: Vec<(String, String)>, changeset: ChangesetHints, server: String },
     /// Open OSM data from a URL. `read_only` (`upload_policy=never` or
     /// `layer_locked`, as the Tasking Manager sends a task's boundary):
     /// a reference layer, named `name`. `origin`: the site that asked.
@@ -224,6 +225,13 @@ fn handle(target: &str) -> Result<Reply, String> {
     handle_from(target, None)
 }
 
+/// The server a link's ids and area are on, by the site that sent it:
+/// "ogf" from OpenGeofiction's sites (the map, its wiki, its overpass
+/// turbo), else "live" (openstreetmap.org, Osmose, MapRoulette…).
+fn server_for(origin: Option<&str>) -> String {
+    origin.and_then(mapache_io::osm_auth::Server::of_site).map_or_else(|| "live".to_string(), |s| s.key())
+}
+
 fn handle_from(target: &str, origin: Option<&str>) -> Result<Reply, String> {
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let q: HashMap<String, String> = query
@@ -266,6 +274,7 @@ fn handle_from(target: &str, origin: Option<&str>) -> Result<Reply, String> {
                 new_layer: flag("new_layer"),
                 add_tags: tags(),
                 changeset: changeset(),
+                server: server_for(origin),
             }
         }
         "/load_object" => {
@@ -273,7 +282,7 @@ fn handle_from(target: &str, origin: Option<&str>) -> Result<Reply, String> {
             if ids.is_empty() {
                 return Err("missing \"objects\" (e.g. n123,w45)".into());
             }
-            Command::LoadObject { ids, new_layer: flag("new_layer"), add_tags: tags(), changeset: changeset() }
+            Command::LoadObject { ids, new_layer: flag("new_layer"), add_tags: tags(), changeset: changeset(), server: server_for(origin) }
         }
         "/import" => Command::Import {
             url: get("url").ok_or("missing \"url\"")?.to_string(),
@@ -336,6 +345,21 @@ fn parse_tags(s: &str) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// OpenGeofiction's "Edit" links load from OpenGeofiction; every
+    /// other site's from openstreetmap.org.
+    #[test]
+    fn links_load_from_the_server_of_the_site_that_sent_them() {
+        let t = "/load_and_zoom?left=1&right=2&top=2&bottom=1";
+        let Ok(Reply::Command(Command::LoadAndZoom { server, .. })) = handle_from(t, Some("https://opengeofiction.net")) else { panic!() };
+        assert_eq!(server, "ogf");
+        let Ok(Reply::Command(Command::LoadObject { server, .. })) = handle_from("/load_object?objects=n1", Some("https://wiki.opengeofiction.net/index.php/X")) else { panic!() };
+        assert_eq!(server, "ogf");
+        for origin in [Some("https://www.openstreetmap.org"), Some("https://osmose.openstreetmap.fr"), None] {
+            let Ok(Reply::Command(Command::LoadAndZoom { server, .. })) = handle_from(t, origin) else { panic!() };
+            assert_eq!(server, "live", "{origin:?}");
+        }
+    }
 
     fn cmd(target: &str) -> Command {
         match handle(target) {

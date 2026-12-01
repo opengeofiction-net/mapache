@@ -275,3 +275,15 @@ mod relation_tests {
         }
     }
 }
+
+/// A server's icon: a globe for openstreetmap.org, a map for
+/// OpenGeofiction, a flask for the development server (and others).
+pub fn server_icon(s: &mapache_io::osm_auth::Server) -> &'static str {
+    if s.is_live() {
+        "globe"
+    } else if s.is_ogf() {
+        "map"
+    } else {
+        "flask-conical"
+    }
+}

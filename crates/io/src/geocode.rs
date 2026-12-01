@@ -1,4 +1,5 @@
-//! Place search with Nominatim (OpenStreetMap's geocoder).
+//! Place search with Nominatim (OpenStreetMap's geocoder, or
+//! OpenGeofiction's own when that is the server in use: [`set_endpoint`]).
 //!
 //! Its usage policy: an identifying User-Agent, at most one request per
 //! second, and no search-as-you-type. Callers search on explicit request
@@ -12,6 +13,22 @@ use serde_json::Value;
 
 
 pub const NOMINATIM: &str = "https://nominatim.openstreetmap.org/search";
+/// OpenGeofiction's places (its data is refreshed weekly).
+pub const OGF_NOMINATIM: &str = "https://nominatim-api.opengeofiction.net/search";
+
+static ENDPOINT: std::sync::RwLock<&'static str> = std::sync::RwLock::new(NOMINATIM);
+
+/// Where place searches go: the Nominatim with the data of the server in
+/// use (`osm_auth::Server::nominatim`). Places from another map would be
+/// of no use: OpenGeofiction's are nowhere on Earth.
+pub fn set_endpoint(url: &'static str) {
+    *ENDPOINT.write().unwrap_or_else(|e| e.into_inner()) = url;
+}
+
+/// The Nominatim searched ([`set_endpoint`]).
+pub fn endpoint() -> &'static str {
+    *ENDPOINT.read().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Clone, Debug)]
 pub struct Place {
@@ -59,7 +76,7 @@ pub fn search_with(query: &str, outline: bool) -> Result<Vec<Place>, String> {
         *last = Some(Instant::now());
     }
     let extra = if outline { "&polygon_geojson=1&polygon_threshold=0.00005" } else { "" };
-    let url = format!("{NOMINATIM}?q={}&format=jsonv2&limit=8{extra}", crate::url::encode_form(query.trim()));
+    let url = format!("{}?q={}&format=jsonv2&limit=8{extra}", endpoint(), crate::url::encode_form(query.trim()));
     let body = crate::http::get_text(&url, "place search failed")?;
     parse(&body)
 }

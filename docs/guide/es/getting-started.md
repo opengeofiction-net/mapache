@@ -57,3 +57,11 @@ Mapache empieza conectado al *servidor de desarrollo* de OSM, un entorno de
 pruebas que solo tiene datos de ejemplo, así que nada de lo que hagas ahí
 llega a OpenStreetMap. Para trabajar con los datos reales de tu zona, elige
 openstreetmap.org en Ajustes → Cuenta.
+
+Para mapear en [OpenGeofiction](https://opengeofiction.net), el mundo
+ficticio compartido que se construye con el software de OSM, elige ahí
+OpenGeofiction. Las descargas, las consultas y la búsqueda de lugares usan
+entonces la API, el Overpass y el Nominatim propios de OpenGeofiction, y el
+fondo empieza con su mapa (OpenGeofiction Carto, Topo y CyclOGF están en
+Capas → Añadir). Sus datos y los de OpenStreetMap nunca se mezclan: una capa
+de uno no se puede subir al otro.

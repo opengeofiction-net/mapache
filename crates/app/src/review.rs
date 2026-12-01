@@ -110,6 +110,8 @@ pub struct AccountView<'a> {
     /// The server's site, for the user's profile link.
     pub web: &'a str,
     pub live: bool,
+    /// OpenGeofiction: a real map too, shown as one.
+    pub ogf: bool,
     /// The account uploads go as (the one picked, else the default).
     pub user: Option<&'a str>,
     /// Every account signed in on that server, in the order added: more
@@ -272,9 +274,10 @@ impl ReviewPanel {
     fn account_ui(&mut self, ui: &mut egui::Ui, acc: &AccountView, out: &mut Vec<Out>) {
         egui::Frame::group(ui.style()).inner_margin(crate::theme::space::M).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let server = if acc.live { RichText::new(tr(acc.server)).color(ink(ui, DELETED)).strong() } else { RichText::new(tr(acc.server)) };
+            let real = acc.live || acc.ogf;
+            let server = if real { RichText::new(tr(acc.server)).color(ink(ui, DELETED)).strong() } else { RichText::new(tr(acc.server)) };
             ui.horizontal(|ui| {
-                ui.label(RichText::new(icons::icon(if acc.live { "globe" } else { "flask-conical" })));
+                ui.label(RichText::new(icons::icon(if acc.live { "globe" } else if acc.ogf { "map" } else { "flask-conical" })));
                 ui.label(server);
             });
             match acc.user {
@@ -504,7 +507,7 @@ impl ReviewPanel {
                         } else {
                             None
                         };
-                        let label = if acc.live { "Upload to OpenStreetMap" } else { "Upload" };
+                        let label = if acc.live { "Upload to OpenStreetMap" } else if acc.ogf { "Upload to OpenGeofiction" } else { "Upload" };
                         let up = egui::Button::new(icons::with("cloud-upload", label)).min_size(Vec2::new(96.0, 0.0));
                         let r = ui.add_enabled(why.is_none(), up);
                         if let Some(w) = why {

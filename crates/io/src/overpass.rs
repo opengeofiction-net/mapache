@@ -26,6 +26,21 @@ pub const PUBLIC: &[(&str, &str)] = &[
     ("maps.mail.ru (VK)", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"),
 ];
 
+/// OpenGeofiction's Overpass (its data, not OpenStreetMap's), the only
+/// one with it: never followed by [`PUBLIC`], nor they by it.
+pub const OGF: &str = "https://overpass.opengeofiction.net/api/interpreter";
+
+/// The instances to ask after `endpoint` when it is busy: the public ones
+/// with the same data. None after OpenGeofiction's: the others have
+/// OpenStreetMap's, and its objects (other ids, other places) must never
+/// end up in an OpenGeofiction layer, nor be uploaded there.
+fn fallbacks(endpoint: &str) -> Vec<String> {
+    if endpoint == OGF {
+        return Vec::new();
+    }
+    PUBLIC.iter().map(|(_, e)| e.to_string()).filter(|e| e != endpoint).collect()
+}
+
 /// How long an instance that answered 429 (too many requests) is left
 /// alone, as overpass-api.de's usage policy asks.
 const PAUSE_AFTER_429: std::time::Duration = std::time::Duration::from_secs(30);
@@ -56,11 +71,13 @@ pub fn set_fallback(on: bool) {
     NO_FALLBACK.store(!on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The instance to ask first (the setting `overpass`); empty or
-/// anything not http(s): the default.
+/// The instance to ask first for openstreetmap.org (the setting
+/// `overpass`); empty, anything not http(s) or OpenGeofiction's: the
+/// default.
 pub fn set_endpoint(url: &str) {
     let url = url.trim();
-    let url = if url.starts_with("https://") || url.starts_with("http://") { url } else { "" };
+    // OpenGeofiction's has other data: it's never openstreetmap.org's.
+    let url = if (url.starts_with("https://") || url.starts_with("http://")) && url.trim_end_matches('/') != OGF { url } else { "" };
     *CHOSEN.write().unwrap_or_else(|e| e.into_inner()) = url.to_string();
 }
 
@@ -82,7 +99,7 @@ type Answer = ureq::http::Response<ureq::Body>;
 /// answer (200) and its host.
 fn post(endpoint: &str, query: &str, progress: &Arc<Progress>) -> Result<(Answer, String), String> {
     let mut endpoints = vec![endpoint.to_string()];
-    endpoints.extend(PUBLIC.iter().map(|(_, e)| e.to_string()).filter(|e| e != endpoint));
+    endpoints.extend(fallbacks(endpoint));
     let mut last = String::new();
     let alone = NO_FALLBACK.load(std::sync::atomic::Ordering::Relaxed);
     for ep in endpoints {
@@ -425,6 +442,19 @@ fn out_statements(ql: &str) -> impl Iterator<Item = Vec<&str>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A busy OpenGeofiction Overpass mustn't be followed by
+    /// OpenStreetMap's instances (their data in an OpenGeofiction layer),
+    /// nor theirs by it.
+    #[test]
+    fn opengeofiction_never_falls_back_to_openstreetmap() {
+        assert!(fallbacks(OGF).is_empty());
+        for (_, e) in PUBLIC {
+            assert!(!fallbacks(e).iter().any(|f| f == OGF));
+            assert!(!fallbacks(e).iter().any(|f| f == e));
+        }
+        assert_eq!(fallbacks("https://example.org/api/interpreter").len(), PUBLIC.len());
+    }
 
     /// Overpass's answer when a query runs out of time: 200 OK, a
     /// remark, and the data it had.

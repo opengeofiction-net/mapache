@@ -23,13 +23,15 @@ pub struct Server {
 }
 
 /// The OAuth client id to sign in to `server` with: the registration built
-/// in from `MAPACHE_OSM_CLIENT_ID_LIVE`/`_DEV` (`build.rs`). None for
-/// other servers, or a build made without one: it can't sign in there.
+/// in from `MAPACHE_OSM_CLIENT_ID_LIVE`/`_DEV`/`_OGF` (`build.rs`). None
+/// for other servers, or a build made without one: it can't sign in there.
 pub fn client_id(server: &Server) -> Option<&'static str> {
     let id = if server.is_live() {
         env!("MAPACHE_BUILT_CLIENT_ID_LIVE")
     } else if server.web == Server::dev().web {
         env!("MAPACHE_BUILT_CLIENT_ID_DEV")
+    } else if server.is_ogf() {
+        env!("MAPACHE_BUILT_CLIENT_ID_OGF")
     } else {
         ""
     };
@@ -44,6 +46,18 @@ impl Server {
     pub fn live() -> Self {
         Server { name: "OpenStreetMap".into(), web: "https://www.openstreetmap.org".into() }
     }
+    /// OpenGeofiction: a world of fictional countries mapped with the OSM
+    /// software. Its data is its own (never OpenStreetMap's: copying
+    /// between the two is against both sites' rules), with an Overpass
+    /// and a Nominatim of its own.
+    pub fn ogf() -> Self {
+        Server { name: "OpenGeofiction".into(), web: OGF_WEB.into() }
+    }
+    /// The servers Mapache knows, in the order Settings shows them: the
+    /// development server, openstreetmap.org, OpenGeofiction.
+    pub fn known() -> [Server; 3] {
+        [Server::dev(), Server::live(), Server::ogf()]
+    }
     pub fn api(&self) -> String {
         if self.web == "https://www.openstreetmap.org" {
             crate::api::DEFAULT_API.to_string()
@@ -54,37 +68,72 @@ impl Server {
     pub fn is_live(&self) -> bool {
         self.web == Server::live().web
     }
-    /// By its web address: openstreetmap.org, the development server, or
-    /// another one named by its address.
-    pub fn by_web(web: &str) -> Server {
-        [Server::live(), Server::dev()].into_iter().find(|s| s.web == web).unwrap_or_else(|| Server { name: web.to_string(), web: web.to_string() })
+    pub fn is_ogf(&self) -> bool {
+        self.web == OGF_WEB
     }
-    /// How actions, journals and settings name it: "live", "dev", or its
-    /// web address for any other (never taken for one of those two).
+    /// A map people use (openstreetmap.org, OpenGeofiction), where uploads
+    /// are for real: asked before switching to, and shown so.
+    pub fn is_real(&self) -> bool {
+        self.is_live() || self.is_ogf()
+    }
+    /// By its web address: openstreetmap.org, the development server,
+    /// OpenGeofiction, or another one named by its address.
+    pub fn by_web(web: &str) -> Server {
+        let web = web.trim_end_matches('/');
+        // OpenGeofiction answers on www. too.
+        let web = if web == "https://www.opengeofiction.net" { OGF_WEB } else { web };
+        Server::known().into_iter().find(|s| s.web == web).unwrap_or_else(|| Server { name: web.to_string(), web: web.to_string() })
+    }
+    /// How actions, journals and settings name it: "live", "dev", "ogf",
+    /// or its web address for any other (never taken for one of those).
     pub fn key(&self) -> String {
         match self.web.as_str() {
             w if w == Server::live().web => "live".into(),
             w if w == Server::dev().web => "dev".into(),
+            OGF_WEB => "ogf".into(),
             w => w.to_string(),
         }
     }
-    /// The server a key names ([`key`](Self::key)): "live", "dev" or a
-    /// web address (http or https).
+    /// The server a key names ([`key`](Self::key)): "live", "dev", "ogf"
+    /// or a web address (http or https).
     pub fn from_key(k: &str) -> Option<Server> {
         match k {
             "live" => Some(Server::live()),
             "dev" => Some(Server::dev()),
-            w if w.starts_with("https://") || w.starts_with("http://") => Some(Server::by_web(w.trim_end_matches('/'))),
+            "ogf" => Some(Server::ogf()),
+            w if w.starts_with("https://") || w.starts_with("http://") => Some(Server::by_web(w)),
             _ => None,
         }
     }
-    /// The Overpass endpoint with this server's data, if there is one
-    /// (only openstreetmap.org has): the instance chosen in Settings
-    /// ([`crate::overpass::endpoint`]).
+    /// The server a site belongs to, from a remote control request's
+    /// origin or referer (`https://opengeofiction.net/…`): OpenGeofiction
+    /// for its own sites (the map, its wiki, its overpass turbo), else
+    /// None.
+    pub fn of_site(origin: &str) -> Option<Server> {
+        let rest = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://"))?;
+        let host = rest.split(['/', ':', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
+        (host == "opengeofiction.net" || host.ends_with(".opengeofiction.net")).then(Server::ogf)
+    }
+    /// The Overpass endpoint with this server's data, if there is one:
+    /// on openstreetmap.org the instance chosen in Settings
+    /// ([`crate::overpass::endpoint`]), on OpenGeofiction its own
+    /// ([`crate::overpass::OGF`]). The development server has none.
     pub fn overpass(&self) -> Option<String> {
-        self.is_live().then(crate::overpass::endpoint)
+        if self.is_ogf() {
+            Some(crate::overpass::OGF.to_string())
+        } else {
+            self.is_live().then(crate::overpass::endpoint)
+        }
+    }
+    /// The Nominatim search endpoint for this server's places: its own on
+    /// OpenGeofiction, else openstreetmap.org's.
+    pub fn nominatim(&self) -> &'static str {
+        if self.is_ogf() { crate::geocode::OGF_NOMINATIM } else { crate::geocode::NOMINATIM }
     }
 }
+
+/// OpenGeofiction's website (and OAuth), its API under `/api/0.6`.
+pub const OGF_WEB: &str = "https://opengeofiction.net";
 
 /// Not 8111/8112: JOSM's remote control listens there, and people often
 /// run both editors.
@@ -343,6 +392,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn opengeofiction_is_a_server_of_its_own() {
+        let ogf = Server::ogf();
+        assert_eq!(ogf.key(), "ogf");
+        assert_eq!(Server::from_key("ogf"), Some(ogf.clone()));
+        assert_eq!(Server::from_key("https://opengeofiction.net/"), Some(ogf.clone()));
+        assert_eq!(Server::by_web("https://www.opengeofiction.net"), ogf);
+        assert!(ogf.is_real() && !ogf.is_live() && Server::live().is_real() && !Server::dev().is_real());
+        assert_eq!(ogf.overpass().as_deref(), Some(crate::overpass::OGF));
+        assert_eq!(ogf.nominatim(), crate::geocode::OGF_NOMINATIM);
+        assert_eq!(Server::live().nominatim(), crate::geocode::NOMINATIM);
+        // Its sites send "Edit" links; openstreetmap.org's and look-alikes don't count.
+        for site in ["https://opengeofiction.net", "https://opengeofiction.net/edit?node=1", "https://wiki.opengeofiction.net/index.php", "https://overpass.opengeofiction.net/"] {
+            assert_eq!(Server::of_site(site), Some(Server::ogf()), "{site}");
+        }
+        for site in ["https://www.openstreetmap.org", "https://notopengeofiction.net", "https://opengeofiction.net.example.com/", "opengeofiction.net"] {
+            assert_eq!(Server::of_site(site), None, "{site}");
+        }
+    }
+
+    #[test]
     fn scopes_added_keep_the_others() {
         let had = vec!["allow_read_prefs".to_string(), "allow_write_api".into(), "allow_write_notes".into()];
         assert_eq!(scopes_adding(&had, READ_GPX), "read_prefs write_api write_notes read_gpx");
@@ -379,6 +448,7 @@ mod tests {
         assert!(p.url.contains("scope=read_prefs%20write_api&"), "notes only when asked for: apps registered without them can sign in");
         assert_eq!(Server::dev().api(), "https://master.apis.dev.openstreetmap.org/api/0.6");
         assert_eq!(Server::live().api(), "https://api.openstreetmap.org/api/0.6");
+        assert_eq!(Server::ogf().api(), "https://opengeofiction.net/api/0.6");
     }
 
     #[test]

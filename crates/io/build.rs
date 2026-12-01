@@ -6,16 +6,17 @@ fn main() {
     emit_client_ids();
 }
 
-/// The OAuth 2 client ids of an app registration on openstreetmap.org and
-/// on the development server, built in from MAPACHE_OSM_CLIENT_ID_LIVE and
-/// MAPACHE_OSM_CLIENT_ID_DEV so users don't register the app themselves.
+/// The OAuth 2 client ids of an app registration on openstreetmap.org, on
+/// the development server and on OpenGeofiction, built in from
+/// MAPACHE_OSM_CLIENT_ID_LIVE, MAPACHE_OSM_CLIENT_ID_DEV and
+/// MAPACHE_OSM_CLIENT_ID_OGF so users don't register the app themselves.
 /// They aren't secrets (a public client with PKCE), but they stay out of
 /// the code: CI takes them from repository variables, a machine from its
 /// environment or an untracked `.cargo/config.toml` ([env]). Unset or
 /// empty: that build can't sign in there. Only the characters an id has
 /// are kept.
 fn emit_client_ids() {
-    for server in ["LIVE", "DEV"] {
+    for server in ["LIVE", "DEV", "OGF"] {
         let var = format!("MAPACHE_OSM_CLIENT_ID_{server}");
         println!("cargo:rerun-if-env-changed={var}");
         let id: String = std::env::var(&var).unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();

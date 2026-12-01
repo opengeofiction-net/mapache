@@ -643,7 +643,7 @@ impl Outliner {
                     cmds.push("app.download_view");
                     ui.close();
                 }
-                if ui.button(icons::with("search", tr("Download with a query…"))).on_hover_text(tr("Objects matching a query, from openstreetmap.org (Overpass)")).clicked() {
+                if ui.button(icons::with("search", tr("Download with a query…"))).on_hover_text(tr("Objects matching a query, from Overpass (openstreetmap.org, or OpenGeofiction when it is the server in use)")).clicked() {
                     cmds.push("app.query_download");
                     ui.close();
                 }

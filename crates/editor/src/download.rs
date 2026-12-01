@@ -161,15 +161,19 @@ impl Editor {
                 let bbox = bbox_param(p)?;
                 let query = crate::actions::str_param(p, "query")?.to_string();
                 let ql = mapache_io::overpass::ql_for(&query, &bbox)?;
-                let server = Server::live();
-                let endpoint = server.overpass().ok_or("no Overpass")?;
+                let server = match p.get("server") {
+                    Some(_) => self.server_param(p)?,
+                    None => self.query_server(),
+                };
+                let endpoint = server.overpass().ok_or_else(|| format!("the {} has no Overpass to query", server.name))?;
                 let s = server.clone();
                 // Its layer's name: the query's first line, short; in
                 // Overpass QL the first statement after the settings and
                 // brackets (`nwr["shop"](…);`).
                 let line = query.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('[') && !l.chars().all(|c| "();".contains(c))).unwrap_or(query.trim());
                 let name: String = line.chars().take(40).collect();
-                plan(p.clone(), name.clone(), 0, server, Box::new(move |progress| {
+                // The server goes in the call: done again, it asks the same map.
+                plan(with(p, "server", json!(server.key())), name.clone(), 0, server, Box::new(move |progress| {
                     let t = Instant::now();
                     let (ds, _) = mapache_io::overpass::download_ql(&endpoint, &ql, progress)?;
                     // Nothing: said, and no empty layer made.
@@ -238,7 +242,8 @@ impl Editor {
                         let (part, _, _) = mapache_io::api::download_area(&s, b, progress)?;
                         ds.merge(&part);
                     }
-                    // The layer's queries again (only openstreetmap.org has Overpass).
+                    // The layer's queries again (only openstreetmap.org and
+                    // OpenGeofiction have Overpass).
                     for (q, b) in &queries {
                         progress.check()?;
                         let endpoint = s.overpass().ok_or("no Overpass")?;

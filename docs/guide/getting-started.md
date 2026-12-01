@@ -47,3 +47,10 @@ even then.
 Mapache starts on the OSM *development server*, a sandbox with only test
 data, so nothing you try reaches OpenStreetMap. To work on your area's real
 data, pick openstreetmap.org in Settings → Account.
+
+To map on [OpenGeofiction](https://opengeofiction.net), the shared
+fictional world built with the OSM software, pick OpenGeofiction there
+instead. Downloads, queries and place search then use OpenGeofiction's own
+API, Overpass and Nominatim, and the background starts on its map
+(OpenGeofiction Carto, Topo and CyclOGF are in Layers → Add). Its data and
+OpenStreetMap's never mix: a layer from one can't be uploaded to the other.

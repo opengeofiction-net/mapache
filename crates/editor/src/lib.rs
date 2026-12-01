@@ -206,7 +206,7 @@ pub struct Editor {
     /// on each one is the default ([`Editor::account`] picks).
     pub accounts: Vec<Account>,
     /// Where uploads go (settings.json "server"; the development server
-    /// unless it says "live").
+    /// unless it says "live" or "ogf").
     pub server: mapache_io::osm_auth::Server,
     /// Where downloads come from by default ("download_server").
     pub download_server: mapache_io::osm_auth::Server,
@@ -396,12 +396,15 @@ pub fn issue_key(ds: &DataSet, issue: &mapache_validator::Issue, all: bool) -> S
 
 pub use mapache_core::text::{trn, trnf};
 
-/// "openstreetmap.org", "the OSM development server"… for messages.
+/// "openstreetmap.org", "the OSM development server", "OpenGeofiction"…
+/// for messages.
 pub fn server_label(web: &str) -> String {
     if web == mapache_io::osm_auth::Server::live().web {
         "openstreetmap.org".into()
     } else if web == mapache_io::osm_auth::Server::dev().web {
         "the OSM development server".into()
+    } else if web == mapache_io::osm_auth::OGF_WEB {
+        "OpenGeofiction".into()
     } else {
         web.trim_start_matches("https://").to_string()
     }
@@ -423,6 +426,8 @@ impl Editor {
         let settings = crate::config::Settings::load();
         mapache_io::overpass::set_endpoint(&settings.overpass);
         mapache_io::overpass::set_fallback(!settings.overpass_no_fallback);
+        // Places come from the map in use (OpenGeofiction's are its own).
+        mapache_io::geocode::set_endpoint(settings.server().nominatim());
         Editor {
             preview_allocs: None,
             acting: None,

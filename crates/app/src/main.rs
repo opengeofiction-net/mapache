@@ -291,8 +291,8 @@ struct App {
     autosave: autosave::Autosave,
     history_win: history_ui::HistoryWindow,
     photos: photos::Photos,
-    /// Server picked in the download bar ("live" or "dev"); None: the
-    /// configured one.
+    /// Server picked in the download bar ("live", "dev" or "ogf"); None:
+    /// the configured one.
     download_from: Option<&'static str>,
     /// JOSM-compatible remote control (port 8111), if it could listen.
     remote: Option<remote::Remote>,
@@ -1423,28 +1423,29 @@ impl App {
     }
 
     /// Carry out a remote control request (an "Edit in JOSM" link). The
-    /// links point at openstreetmap.org data, so downloads come from there,
-    /// into a layer of their own unless the active one is from there too.
+    /// links point at openstreetmap.org data (OpenGeofiction's when its
+    /// sites send them), so downloads come from there, into a layer of
+    /// their own unless the active one is from there too.
     fn remote_command(&mut self, c: remote::Command, ctx: &egui::Context) {
         use remote::Command as C;
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         let tags_json = |tags: &[(String, String)]| Value::Object(tags.iter().map(|(k, v)| (k.clone(), json!(v))).collect());
         match c {
-            C::LoadAndZoom { bbox, select, zoom_only, new_layer, add_tags, changeset } => {
+            C::LoadAndZoom { bbox, select, zoom_only, new_layer, add_tags, changeset, server } => {
                 self.review.set_hints(changeset.comment);
                 self.zoom_target = Some(bbox);
                 if zoom_only {
                     self.remote_select(select, add_tags, false);
                 } else {
                     self.remote_after = Some((select, add_tags, false));
-                    self.run(ActionCall::new("osm.download", json!({ "bbox": bbox.swne(), "new_layer": new_layer, "server": "live" })));
+                    self.run(ActionCall::new("osm.download", json!({ "bbox": bbox.swne(), "new_layer": new_layer, "server": server })));
                 }
             }
-            C::LoadObject { ids, new_layer, add_tags, changeset } => {
+            C::LoadObject { ids, new_layer, add_tags, changeset, server } => {
                 self.review.set_hints(changeset.comment);
                 let list: Vec<String> = ids.iter().map(ToString::to_string).collect();
                 self.remote_after = Some((ids, add_tags, true));
-                self.run(ActionCall::new("osm.download_object", json!({ "ids": list, "new_layer": new_layer, "server": "live" })));
+                self.run(ActionCall::new("osm.download_object", json!({ "ids": list, "new_layer": new_layer, "server": server })));
             }
             C::Import { url, read_only: true, name, origin, .. } => {
                 let task_url = mapache_editor::tasking::TaskArea::from_url(&url, None).map(|_| url.clone());
@@ -3117,7 +3118,7 @@ impl App {
             return;
         }
         let server = self.settings.server();
-        let dev = (!server.is_live()).then(|| server.web.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_string());
+        let dev = (!server.is_real()).then(|| server.web.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_string());
         let st = start_ui::StartState {
             version: version_label(),
             new_version: self.new_version.clone(),
@@ -4009,6 +4010,7 @@ impl eframe::App for App {
                     server: &server.name,
                     web: &server.web,
                     live: server.is_live(),
+                    ogf: server.is_ogf(),
                     user: user.as_deref(),
                     accounts: names.iter().map(String::as_str).collect(),
                     default,
@@ -4166,9 +4168,9 @@ impl eframe::App for App {
                         // Source server: data from openstreetmap.org can be
                         // looked at and edited here, but only uploaded there.
                         let configured = self.settings.server();
-                        let label = |s: &mapache_io::osm_auth::Server| if s.is_live() { "OpenStreetMap" } else { tr("Development server") };
-                        egui::ComboBox::from_id_salt("download_from").selected_text(icons::with(if from.is_live() { "globe" } else { "flask-conical" }, label(&from))).show_ui(ui, |ui| {
-                            for (key, s) in [("dev", mapache_io::osm_auth::Server::dev()), ("live", mapache_io::osm_auth::Server::live())] {
+                        let label = |s: &mapache_io::osm_auth::Server| if s.is_live() { "OpenStreetMap" } else if s.is_ogf() { "OpenGeofiction" } else { tr("Development server") };
+                        egui::ComboBox::from_id_salt("download_from").selected_text(icons::with(icons::server_icon(&from), label(&from))).show_ui(ui, |ui| {
+                            for (key, s) in [("dev", mapache_io::osm_auth::Server::dev()), ("live", mapache_io::osm_auth::Server::live()), ("ogf", mapache_io::osm_auth::Server::ogf())] {
                                 if ui.selectable_label(from.web == s.web, label(&s)).clicked() {
                                     self.download_from = Some(key);
                                 }
@@ -4546,7 +4548,8 @@ impl eframe::App for App {
         if let Some(c) = self.replace_win.ui(&ctx, &mut self.editor) {
             calls.push(c);
         }
-        if let Some(run) = self.query_win.ui(&ctx, area, from_rect) {
+        let query_server = self.editor.query_server();
+        if let Some(run) = self.query_win.ui(&ctx, area, from_rect, &query_server) {
             if from_rect {
                 self.map.pending_area = None;
             }
@@ -4724,10 +4727,11 @@ impl eframe::App for App {
                 light_ui: self.settings.ui_theme == "light",
                 accent: theme::parse_hex(&self.settings.accent_color),
                 link: theme::parse_hex(&self.settings.link_color),
-                accounts: [mapache_io::osm_auth::Server::dev(), mapache_io::osm_auth::Server::live()]
+                accounts: mapache_io::osm_auth::Server::known()
                     .into_iter()
                     .map(|s| settings_ui::ServerAccount {
-                        live: s.is_live(),
+                        key: s.key(),
+                        real: s.is_real(),
                         users: self.accounts.iter().filter(|a| a.server == s.web).map(|a| a.user.clone()).collect(),
                         default: mapache_editor::default_index(&self.accounts, &s.web),
                         can_sign_in: mapache_io::osm_auth::client_id(&s).is_some(),
@@ -4744,7 +4748,7 @@ impl eframe::App for App {
                 start_layer: !self.settings.start_layer_off,
                 start_window: !self.settings.start_window_off,
                 imagery_keys: &self.settings.imagery_keys,
-                upload_live: server.is_live(),
+                server_key: server.key(),
                 remote_on: !self.settings.remote_control_off,
                 tag_hints: !self.settings.tag_hints_off,
                 remote_error: self.remote_error.as_deref(),
@@ -4793,9 +4797,11 @@ impl eframe::App for App {
                         theme::set_light(&ctx, light);
                         self.save_settings();
                     }
-                    settings_ui::Out::SetServer(live) => {
-                        self.settings.server = if live { "live" } else { "dev" }.into();
+                    settings_ui::Out::SetServer(key) => {
+                        self.settings.server = key;
                         self.editor.server = self.settings.server();
+                        // Place search follows the map (OpenGeofiction's places are its own).
+                        mapache_io::geocode::set_endpoint(self.editor.server.nominatim());
                         // That server's account, if signed in there before.
                         self.sync_account();
                         self.editor.download_server = self.settings.download_server();
@@ -4972,15 +4978,19 @@ impl eframe::App for App {
                         self.photos.set_mapillary_token(t);
                         self.save_settings();
                     }
-                    settings_ui::Out::SignIn(live) => self.sign_in(if live { mapache_io::osm_auth::Server::live() } else { mapache_io::osm_auth::Server::dev() }),
-                    settings_ui::Out::SignOut(live, user) => {
-                        let web = if live { mapache_io::osm_auth::Server::live() } else { mapache_io::osm_auth::Server::dev() }.web;
+                    settings_ui::Out::SignIn(key) => {
+                        if let Some(s) = mapache_io::osm_auth::Server::from_key(&key) {
+                            self.sign_in(s);
+                        }
+                    }
+                    settings_ui::Out::SignOut(key, user) => {
+                        let web = mapache_io::osm_auth::Server::from_key(&key).map(|s| s.web).unwrap_or_default();
                         if let Some(a) = self.account_named(&web, &user) {
                             self.sign_out(&a);
                         }
                     }
-                    settings_ui::Out::MakeDefault(live, user) => {
-                        let web = if live { mapache_io::osm_auth::Server::live() } else { mapache_io::osm_auth::Server::dev() }.web;
+                    settings_ui::Out::MakeDefault(key, user) => {
+                        let web = mapache_io::osm_auth::Server::from_key(&key).map(|s| s.web).unwrap_or_default();
                         if let Some(a) = self.account_named(&web, &user) {
                             match mapache_editor::config::make_default_account(&a) {
                                 Ok(()) => {

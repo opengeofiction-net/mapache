@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Default, Serialize, Deserialize)]
 pub struct Settings {
     /// The server data comes from and goes to (downloads, uploads, notes):
-    /// "dev" (default) or "live".
+    /// "dev" (default), "live" or "ogf" (OpenGeofiction).
     #[serde(default)]
     pub server: String,
     /// Map style: "dark", "light" or a MapCSS file path.
@@ -231,6 +231,8 @@ fn default_max_zoom() -> u8 {
 
 /// Background imagery of a new session unless settings say otherwise.
 pub const DEFAULT_IMAGERY: &str = "osm-carto";
+/// The same on OpenGeofiction: its own map (Earth's would be no use).
+pub const OGF_DEFAULT_IMAGERY: &str = "ogf-carto";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedFilter {
@@ -488,9 +490,11 @@ impl Settings {
         // Imagery keys and the Mapillary token are in it.
         write("settings.json", self, true)
     }
-    /// The imagery source id to show at start, if any.
+    /// The imagery source id to show at start, if any: unless chosen,
+    /// the default map of the server in use.
     pub fn start_imagery(&self) -> Option<&str> {
         match self.start_imagery.as_deref() {
+            None if self.server == "ogf" => Some(OGF_DEFAULT_IMAGERY),
             None => Some(DEFAULT_IMAGERY),
             Some("") => None,
             Some(id) => Some(id),
@@ -503,9 +507,10 @@ impl Settings {
     /// The OAuth client id registered on `server`.
     /// Where uploads go.
     pub fn server(&self) -> mapache_io::osm_auth::Server {
-        // Only "live" leaves the development server (invariant U1).
+        // Only "live" and "ogf" leave the development server (invariant U1).
         match self.server.as_str() {
             "live" => mapache_io::osm_auth::Server::live(),
+            "ogf" => mapache_io::osm_auth::Server::ogf(),
             _ => mapache_io::osm_auth::Server::dev(),
         }
     }

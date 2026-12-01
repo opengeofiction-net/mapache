@@ -68,7 +68,7 @@ arrastrar siempre mueve el mapa.
 
 - **Descargar área… (D; en macOS ⇧⌘D en el menú).** Arrastra un rectángulo y pulsa
   Enter para descargarlo. En la barra eliges el servidor (el de desarrollo,
-  por defecto, u OpenStreetMap) y si quieres **Relaciones completas**. Lo
+  por defecto, OpenStreetMap u OpenGeofiction) y si quieres **Relaciones completas**. Lo
   descargado se añade a la capa activa sin pisar tus ediciones, y el mapa se
   ve rayado fuera de las zonas descargadas.
 - **Descargar con una consulta** (menú Archivo, o Capas → Añadir). Descarga

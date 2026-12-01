@@ -904,6 +904,10 @@ msgstr ""
 msgid "Asks each one a tiny query: how long it takes, and how recent its data is"
 msgstr ""
 
+#: crates/app/src/settings_ui.rs
+msgid "Asks it a tiny query: how long it takes, and how recent its data is"
+msgstr ""
+
 #: crates/tools/src/geometry.rs
 msgid "At least 3 nodes are needed"
 msgstr ""
@@ -2244,10 +2248,6 @@ msgstr ""
 
 #: crates/editor/src/actions.rs
 msgid "Download the OSM wiki for offline use"
-msgstr ""
-
-#: crates/editor/src/actions.rs
-msgid "Download the objects matching a query (search syntax like building -addr:housenumber, or Overpass QL with {{bbox}}) in an area, from openstreetmap.org through Overpass, and select them"
 msgstr ""
 
 #: crates/mod-transit/src/master.rs crates/mod-transit/src/tools.rs
@@ -5103,7 +5103,7 @@ msgid "Objects at fault on {key}: select them"
 msgstr ""
 
 #: crates/app/src/outliner.rs
-msgid "Objects matching a query, from openstreetmap.org (Overpass)"
+msgid "Objects matching a query, from Overpass (openstreetmap.org, or OpenGeofiction when it is the server in use)"
 msgstr ""
 
 #: crates/mod-analysis/src/actions.rs
@@ -5464,6 +5464,14 @@ msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Open ↗"
+msgstr ""
+
+#: crates/app/src/main.rs
+msgid "OpenGeofiction"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "OpenGeofiction Server"
 msgstr ""
 
 #: crates/app/src/main.rs
@@ -6865,6 +6873,10 @@ msgid "Search presets: building, bus stop, street…"
 msgstr ""
 
 #: crates/app/src/query_ui.rs
+msgid "Search syntax (key, key=value, -key, key~text, type:way, a | b) or Overpass QL: {{bbox}} is the area, and overpass-turbo's {{center}} and {{geocodeArea:…}} work too. Only matching objects come (with what they need), from OpenGeofiction."
+msgstr ""
+
+#: crates/app/src/query_ui.rs
 msgid "Search syntax (key, key=value, -key, key~text, type:way, a | b) or Overpass QL: {{bbox}} is the area, and overpass-turbo's {{center}} and {{geocodeArea:…}} work too. Only matching objects come (with what they need), from openstreetmap.org."
 msgstr ""
 
@@ -8146,6 +8158,10 @@ msgid "Tertiary road"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
+msgid "Test the instance"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
 msgid "Test the instances"
 msgstr ""
 
@@ -9088,6 +9104,14 @@ msgid "Upload the selected objects' changes, with the new objects they need (a n
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
+msgid "Upload to OpenGeofiction"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Upload to OpenGeofiction?"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
 msgid "Upload to OpenStreetMap"
 msgstr ""
 
@@ -9349,7 +9373,11 @@ msgid "Where it lies on the imagery under it here"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
-msgid "Where queries, large areas, polygons and lines come from on openstreetmap.org. The public instances are run by volunteers and are often busy: if one is slow, pick another."
+msgid "Where queries, large areas, polygons and lines come from on OpenGeofiction: its own instance, the only one with its data. The public instances listed for openstreetmap.org have OpenStreetMap's data, so they are never used here."
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Where queries, large areas, polygons and lines come from on openstreetmap.org. The public instances are run by volunteers and are often busy: if one is slow, pick another. OpenGeofiction always uses its own."
 msgstr ""
 
 #: crates/app/src/main.rs
@@ -9595,6 +9623,10 @@ msgstr ""
 
 #: crates/app/src/outliner.rs
 msgid "Your traces on OpenStreetMap: open one as a reference layer"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Your uploads will change opengeofiction.net, the shared fictional world, under your account. Its data is its own: never copy OpenStreetMap's into it."
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
